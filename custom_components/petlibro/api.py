@@ -66,7 +66,7 @@ class PetLibroSession:
         return await self.request("GET", path, params=params, **kwargs)
 
     async def request(self, method: str, url: str, *, expect_list: bool = False,
-                      retry_server_errors: bool = True, **kwargs: Any) -> JSON:
+                      retry_server_errors: bool = True, retry_auth: bool = True, **kwargs: Any) -> JSON:
         """Make a request."""
         joined_url = urljoin(self.base_url, url)
         _LOGGER.debug(f"Making {method} request to {joined_url}")
@@ -115,7 +115,7 @@ class PetLibroSession:
         if resp_status is not None and resp_status != 200:
             raise PetLibroAPIError(f"Request failed with status: {resp_status}")
 
-        if url != _LOGIN and data.get("code") == 1009:
+        if retry_auth and url != _LOGIN and data.get("code") == 1009:
             if generation is self._renewal:
                 self._renewal = self.api.start_renewal()
             # Cancelling a single poll must not cancel the login for its peers.

@@ -74,7 +74,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     if hass.services.has_service(DOMAIN, SERVICE_ADD_FEEDING_PLAN):
         return  # Already registered
 
-    duo_schedule.register_schedule_services(hass)
+    duo_schedule.register_duo_services(hass)
 
     async def handle_meal_history(call: ServiceCall) -> dict:
         """Read one local calendar day; never trigger a feeder or cloud request."""
@@ -244,6 +244,8 @@ async def async_unload_services(hass: HomeAssistant) -> None:
     for service in (
         duo_schedule.GET,
         duo_schedule.EDIT,
+        duo_schedule.LIMITS,
+        duo_schedule.FEED,
         "get_meal_history",
         SERVICE_EDIT_FEEDING_PLAN,
         SERVICE_ADD_FEEDING_PLAN,

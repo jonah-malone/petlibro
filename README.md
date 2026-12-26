@@ -24,9 +24,9 @@ completed local dates to grams for the past 30 days. Missing dates are gaps,
 not zeroes. Today's partial total is the sensor state.
 
 For a monitor-only Vision Duo, set `MONITOR_DUO_ONLY = True` in `hub.py`
-before starting Home Assistant. This replaces the normal feeder controls
+before starting Home Assistant. This replaces the full feeder controls
 and camera with bowl weights, hopper status, cleaning and desiccant
-countdowns and two maintenance reset buttons. Only press a reset after
+countdowns, maintenance buttons and the scoped actions below. Only press a reset after
 completing that job. Neither reset dispenses food or changes the schedule.
 
 Use **Get Duo schedule** with the monitor's hopper sensor to read a local
@@ -37,6 +37,13 @@ PETLIBRO may keep overrides even after restoring their original values.
 `skip` and `resume` affect just the selected day. Use whole portions per
 bowl, not grams. Changes are saved to PETLIBRO, not scheduled by Home
 Assistant. If verification fails, reload before making another change.
+
+**Get Duo feed limits** reads current capacity. **Feed Duo now** dispenses
+once, independently of the schedule. Set whole portions per bowl (zero for
+a bowl to skip) and explicitly confirm. A matching manual output record
+returns `confirmed: true`; otherwise check the bowls before requesting more.
+The action never automatically resends a dispense and blocks repeats for
+one minute while the integration is running.
 
 **Configure → Integration settings** controls the polling interval (default 5
 minutes), number of prior days to import (30; 0 disables backfill), local

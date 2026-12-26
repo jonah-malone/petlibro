@@ -31,6 +31,33 @@ get_duo_schedule:
       selector:
         date:
 
+get_duo_feed_limits:
+  name: Get Duo feed limits
+  description: Read bowl weights and current portion limits without dispensing food.
+  fields:
+    feeder: *duo_feeder
+
+feed_duo:
+  name: Feed Duo now
+  description: Dispense once. Check the confirmed result before requesting more food.
+  fields:
+    feeder: *duo_feeder
+    left:
+      name: Left bowl portions
+      required: true
+      selector:
+        number: {min: 0, step: 1, mode: box}
+    right:
+      name: Right bowl portions
+      required: true
+      selector:
+        number: {min: 0, step: 1, mode: box}
+    confirm:
+      name: Dispense now without changing the schedule
+      required: true
+      selector:
+        boolean:
+
 edit_duo_schedule:
   name: Edit Duo schedule
   description: Change an existing upcoming meal and return the verified day. Never dispenses food.

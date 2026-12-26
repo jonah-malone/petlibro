@@ -20,6 +20,8 @@ from .const import DOMAIN
 
 GET = "get_duo_schedule"
 EDIT = "edit_duo_schedule"
+LIMITS = "get_duo_feed_limits"
+FEED = "feed_duo"
 _CALENDAR = "/device/feeding/plan/calendar/"
 _CLOCK = vol.Match(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 _BASE = {vol.Required("feeder"): cv.entity_id, vol.Optional("date"): cv.date}
@@ -32,6 +34,11 @@ def _integer(value):
 
 
 _PORTIONS = vol.All(_integer, vol.Range(min=0))
+_FEED = vol.Schema({
+    vol.Required("feeder"): cv.entity_id,
+    vol.Required("left"): _PORTIONS, vol.Required("right"): _PORTIONS,
+    vol.Required("confirm"): vol.All(bool, vol.IsTrue()),
+})
 _EDIT = vol.Schema({
     vol.Required("feeder"): cv.entity_id, vol.Required("date"): cv.date,
     vol.Required("revision"): cv.string,
@@ -174,12 +181,12 @@ class DuoSchedule:
         raise HomeAssistantError("The calendar differs from your edit. Reload before trying again.")
 
 
-def register_schedule_services(hass):
+def register_duo_services(hass):
     async def handle(call: ServiceCall):
         entity_id = call.data["feeder"]
         if user_id := call.context.user_id:
             user = await hass.auth.async_get_user(user_id)
-            policy = POLICY_CONTROL if call.service == EDIT else POLICY_READ
+            policy = POLICY_CONTROL if call.service in (EDIT, FEED) else POLICY_READ
             if not user or not user.permissions.check_entity(entity_id, policy):
                 raise Unauthorized(entity_id=entity_id)
         entity = er.async_get(hass).async_get(entity_id)
@@ -187,8 +194,13 @@ def register_schedule_services(hass):
         if hub and entity.platform == DOMAIN:
             for monitor in hub.duo_monitors:
                 if entity.unique_id == f"{monitor.serial}-monitor-hopper":
+                    if call.service == LIMITS:
+                        return await monitor.feed.limits()
+                    if call.service == FEED:
+                        return await monitor.feed.dispense(call.data["left"], call.data["right"])
                     return await monitor.schedule.execute(call.data)
         raise ServiceValidationError("Select the Granary Duo hopper sensor.")
 
-    for name, schema in ((GET, vol.Schema(_BASE)), (EDIT, _EDIT)):
+    for name, schema in ((GET, vol.Schema(_BASE)), (EDIT, _EDIT),
+                         (LIMITS, vol.Schema({vol.Required("feeder"): cv.entity_id})), (FEED, _FEED)):
         hass.services.async_register(DOMAIN, name, handle, schema=schema, supports_response=SupportsResponse.ONLY)

@@ -12,6 +12,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from .const import DOMAIN, UPDATE_INTERVAL_SECONDS
 from .duo_schedule import DuoSchedule
+from .duo_feed import DuoFeed
 
 _LOGGER = logging.getLogger(__name__)
 _SENSORS = (
@@ -60,6 +61,7 @@ class DuoMonitor(DataUpdateCoordinator):
         self.api = hub.api
         self.serial = serial
         self.schedule = DuoSchedule(self)
+        self.feed = DuoFeed(self)
         self.device = DeviceInfo(identifiers={(DOMAIN, serial)}, name=name,
                                  manufacturer="PETLIBRO", model="Granary 2 Vision Duo")
 
