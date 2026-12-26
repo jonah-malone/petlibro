@@ -77,9 +77,20 @@ class TestMeals(IsolatedAsyncioTestCase):
             self.assertEqual(by_key['1', 'food_today'].last_reset.timestamp() * 1000, midnight)
             self.assertIsNone(by_key['1', 'mean_7'].native_value)
             self.assertEqual(hub.meals.average('1', 1), 10)
+            self.assertEqual(by_key['1', 'food_today'].extra_state_attributes,
+                             {'daily_grams': {'2026-03-08': 10}})
+            self.assertIsNone(by_key[None, 'food_today'].extra_state_attributes)
+            # A late enrollment leaves earlier days blank, not zero. A real
+            # first meal on the enrollment date must still be shown.
+            registered = SimpleNamespace(created_ms=midnight)
+            hub.pets['3'] = registered
+            self.assertEqual(hub.meals.daily_grams('3'), {})
+            registered.created_ms = prior
+            self.assertEqual(hub.meals.daily_grams('3'), {'2026-03-08': 0})
             # Don't treat days before recognition was possible as fasting.
             pet.created_ms = prior + 1
             self.assertIsNone(hub.meals.average('1', 1))
+            self.assertEqual(hub.meals.daily_grams('1'), {'2026-03-08': 10})
             pet.created_ms = None
             self.assertIsNone(hub.meals.average('1', 1))
             pet.created_ms = prior
@@ -90,6 +101,7 @@ class TestMeals(IsolatedAsyncioTestCase):
             await hub.meals._backfill
             self.assertEqual(session.post.await_count, 3)
             self.assertEqual(hub.meals.data['1'][0].grams, 6)
+            self.assertEqual(hub.meals.daily_grams('1'), {'2026-03-08': 10})
             self.assertEqual(hub.meals.previous['1'].grams, 10)
             history = await hass.services.async_call('petlibro', 'get_meal_history',
                 {'date': yesterday.isoformat(), 'config_entry_id': 'sample'}, blocking=True, return_response=True)

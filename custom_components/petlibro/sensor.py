@@ -1752,6 +1752,10 @@ async def async_setup_entry(
         _LOGGER.error("Hub not found for entry: %s", entry.entry_id)
         return
 
+    for monitor in hub.duo_monitors:
+        await monitor.async_refresh()
+        async_add_entities(monitor.sensors())
+
     if not (member := hub.member):
         _LOGGER.warning("No member found in hub during sensor setup.")
 

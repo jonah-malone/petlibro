@@ -19,6 +19,7 @@ from homeassistant.helpers.device_registry import (
 from homeassistant.util.dt import utcnow
 from .api import PetLibroAPI  # Use a relative import if inside the same package
 from .const import CONF_EMAIL, CONF_PASSWORD, IntegrationSetting
+from .duo import DuoMonitor
 from .devices import Device, product_name_map
 from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .member import Member
@@ -26,6 +27,9 @@ from .pets import Pet
 from .helpers import set_missing_config_options
 
 _LOGGER = getLogger(__name__)
+
+# For deployments that do not want the feeder controls or camera client.
+MONITOR_DUO_ONLY = False
 
 class PetLibroHub:
     """A PetLibro hub wrapper class."""
@@ -38,6 +42,7 @@ class PetLibroHub:
         self.devices: dict[str, Device] = {}
         self.pets: dict[str, Pet] = {}
         self.meal_feeders: set[str] = set()
+        self.duo_monitors: list[DuoMonitor] = []
         self.meals = None
         self.last_refresh_times = {}  # Track the last refresh time for the member, each pet & each device
         self._last_online_status = {}  # Store online status per device
@@ -101,9 +106,17 @@ class PetLibroHub:
                 if item.get("deviceSn")
                 and product_name_map.get(item.get("productName")) is Granary2VisionFeeder
             }
+            if MONITOR_DUO_ONLY:
+                self.duo_monitors = [
+                    DuoMonitor(self, item["deviceSn"], item.get("name") or item["productName"])
+                    for item in device_list
+                    if item.get("productName") == "Granary 2 Vision Duo" and item.get("deviceSn")
+                ]
             for device_data in device_list:
                 device_sn = device_data.get("deviceSn", "unknown")
                 device_name = device_data.get("productName", "unknown")
+                if MONITOR_DUO_ONLY and device_name == "Granary 2 Vision Duo":
+                    continue
                 _LOGGER.debug(f"Processing device: {device_name} (Serial: {device_sn})")
 
                 # Check if the device is already loaded

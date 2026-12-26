@@ -45,6 +45,7 @@ class MealSensor(CoordinatorEntity[MealCoordinator], SensorEntity):
     """Track one pet, or unidentified visits across the account's Vision feeders."""
 
     _attr_has_entity_name = True
+    _unrecorded_attributes = frozenset({"daily_grams"})
 
     def __init__(self, coordinator: MealCoordinator, pet, description: SensorEntityDescription):
         super().__init__(coordinator)
@@ -55,6 +56,12 @@ class MealSensor(CoordinatorEntity[MealCoordinator], SensorEntity):
             self._attr_device_info = DeviceInfo(identifiers=pet.device_identifiers, name=pet.name)
         else:
             self._attr_name = f"PETLIBRO unidentified {description.name.lower()}"
+
+    @property
+    def extra_state_attributes(self):
+        if self._pet_id and self.entity_description.key == "food_today":
+            return {"daily_grams": self.coordinator.daily_grams(self._pet_id)}
+        return None
 
     @property
     def last_reset(self) -> datetime | None:

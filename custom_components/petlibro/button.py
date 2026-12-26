@@ -904,6 +904,9 @@ async def async_setup_entry(
         _LOGGER.error("Hub not found for entry: %s", entry.entry_id)
         return
 
+    for monitor in hub.duo_monitors:
+        async_add_entities(monitor.buttons())
+
     if not hub.devices:
         _LOGGER.warning("No devices found in hub during button setup.")
         return

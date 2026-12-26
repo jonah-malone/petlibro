@@ -113,6 +113,17 @@ class MealCoordinator(DataUpdateCoordinator):
             totals[meal.pet_id] += meal.grams
         self._daily[day] = dict(totals)
 
+    def daily_grams(self, pet_id: str) -> dict[str, float]:
+        """Completed local dates only. Don't invent zeroes before enrollment."""
+        pet = self.hub.pets[pet_id]
+        return {
+            day.isoformat(): totals.get(pet_id, 0)
+            for day, totals in self._daily.items()
+            if pet_id in totals or (
+                pet.created_ms is not None and pet.created_ms <= _midnight(day, self.tz)
+            )
+        }
+
     def average(self, pet_id: str, days: int) -> float | None:
         """Never count gaps or today's partial intake as a complete day."""
         pet = self.hub.pets.get(pet_id)

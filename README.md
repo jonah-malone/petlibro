@@ -19,6 +19,16 @@ counted separately. Intake is the feeder's reported grams per pet, not food
 dispensed. The feeder can merge visits; a shared meal can include two cats.
 No camera stream is needed. An offline feeder cannot upload new meals.
 
+The `daily_grams` attribute on each pet's Food consumed today sensor maps
+completed local dates to grams for the past 30 days. Missing dates are gaps,
+not zeroes. Today's partial total is the sensor state.
+
+For a monitor-only Vision Duo, set `MONITOR_DUO_ONLY = True` in `hub.py`
+before starting Home Assistant. This replaces the normal feeder controls
+and camera with bowl weights, hopper status, cleaning and desiccant
+countdowns and two maintenance reset buttons. Only press a reset after
+completing that job. Neither reset dispenses food or changes the schedule.
+
 **Configure → Integration settings** controls the polling interval (default 5
 minutes), number of prior days to import (30; 0 disables backfill), local
 retention (365 calendar days including today; 0 keeps all) and whether to keep
