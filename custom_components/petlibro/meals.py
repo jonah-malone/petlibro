@@ -115,6 +115,11 @@ class MealCoordinator(DataUpdateCoordinator):
 
     def average(self, pet_id: str, days: int) -> float | None:
         """Never count gaps or today's partial intake as a complete day."""
+        pet = self.hub.pets.get(pet_id)
+        if pet is None or pet.created_ms is None:
+            return None
+        if pet.created_ms > _midnight(self.today - days * _DAY, self.tz):
+            return None
         total = 0.0
         for offset in range(1, days + 1):
             values = self._daily.get(self.today - offset * _DAY)

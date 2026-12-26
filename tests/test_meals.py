@@ -59,7 +59,7 @@ class TestMeals(IsolatedAsyncioTestCase):
             async_on_unload=Mock(), title='sample',
             async_create_background_task=lambda h, coro, name: asyncio.create_task(coro),
         )
-        pet = SimpleNamespace(id=1, name='Tabby', device_identifiers={('petlibro', 1)})
+        pet = SimpleNamespace(id=1, name='Tabby', created_ms=prior, device_identifiers={('petlibro', 1)})
         hub = SimpleNamespace(hass=hass, entry=entry, api=SimpleNamespace(session=session),
                               meal_feeders={'a'}, pets={'1': pet})
         hass.data['petlibro'] = {'sample': hub}
@@ -77,6 +77,12 @@ class TestMeals(IsolatedAsyncioTestCase):
             self.assertEqual(by_key['1', 'food_today'].last_reset.timestamp() * 1000, midnight)
             self.assertIsNone(by_key['1', 'mean_7'].native_value)
             self.assertEqual(hub.meals.average('1', 1), 10)
+            # Don't treat days before recognition was possible as fasting.
+            pet.created_ms = prior + 1
+            self.assertIsNone(hub.meals.average('1', 1))
+            pet.created_ms = None
+            self.assertIsNone(hub.meals.average('1', 1))
+            pet.created_ms = prior
             self.assertEqual(session.post.await_args.kwargs['json']['startTime'], prior)
             self.assertEqual(session.post.await_args.kwargs['json']['endTime'], midnight - 1)
             hub.meals = MealCoordinator(hub)

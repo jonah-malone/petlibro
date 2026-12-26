@@ -13,7 +13,8 @@ The upstream installation links below install the original integration.
 
 Each PETLIBRO pet gets food consumed, meal count and eating time today, last
 meal time and amount, and 7- and 30-day daily intake averages. Averages use
-completed local days, not today's partial intake. Unidentified meals are
+completed local days since the pet's profile was created. They stay unknown
+until a full window is available and exclude today. Unidentified meals are
 counted separately. Intake is the feeder's reported grams per pet, not food
 dispensed. The feeder can merge visits; a shared meal can include two cats.
 No camera stream is needed. An offline feeder cannot upload new meals.

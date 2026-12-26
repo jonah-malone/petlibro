@@ -220,6 +220,11 @@ class Pet(Event):
         return self._data.get(API.ID)
 
     @property
+    def created_ms(self) -> int | None:
+        """Profile creation time in Unix milliseconds, if provided by PETLIBRO."""
+        return self._data.get("createTime")
+
+    @property
     def memberId(self) -> int:
         """ID of pet's owner."""
         return self._data.get(API.MEMBER_ID)
