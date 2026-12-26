@@ -20,6 +20,7 @@ import sys
 from urllib.parse import urljoin
 from typing import Any, Dict, List, TypeAlias
 from datetime import timedelta
+from homeassistant.const import CONF_API_TOKEN
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util.dt import utcnow
 from .exceptions import PetLibroAPIError, PetLibroInvalidAuth
@@ -30,21 +31,21 @@ import uuid  # To generate unique request IDs
 
 JSON: TypeAlias = dict[str, "JSON"] | list["JSON"] | str | int | float | bool | None
 _LOGGER = getLogger(__name__)
+_LOGIN = "/member/auth/login"
 
 class PetLibroSession:
     """PetLibro AIOHTTP session"""
     
-    def __init__(self, base_url: str, websession: ClientSession, email: str, password: str, region: str, token: str | None = None, time_zone: str | None = None):
-        self.base_url = base_url
+    def __init__(self, api: "PetLibroAPI", websession: ClientSession):
+        self.api = api
+        self.base_url = api.API_URLS[api.region]
         self.websession = websession
-        self.token = token
-        self.email = email
-        self.password = password
-        self.region = region
+        self.token = api.config_entry.data.get(CONF_API_TOKEN) if api.config_entry else None
+        self._renewal: asyncio.Task[str] | None = None
         self.headers = {
             "source": "ANDROID",
             "language": "EN",
-            "timezone": time_zone or "America/Chicago",
+            "timezone": api.time_zone or "America/Chicago",
             "version": "1.3.45",
         }
 
@@ -69,22 +70,16 @@ class PetLibroSession:
         joined_url = urljoin(self.base_url, url)
         _LOGGER.debug(f"Making {method} request to {joined_url}")
 
-        if "headers" not in kwargs:
-            kwargs["headers"] = {}
-
-        # Add default headers
-        headers = self.headers.copy()
-        headers.update(kwargs["headers"].copy())
+        headers = {**self.headers, **kwargs.pop("headers", {}), "Content-Type": "application/json"}
         kwargs["headers"] = headers
-
-        # Set Content-Type to JSON explicitly
-        kwargs["headers"]["Content-Type"] = "application/json"
-
-        if self.token is not None:
-            kwargs["headers"]["token"] = self.token
-            _LOGGER.debug("Using token from config entry")
-        else:
-            _LOGGER.warning("No token available for request. Attempting to log in...")
+        # A late rejection belongs to the generation that signed this request,
+        # even after another poll has already finished renewing it.
+        generation = self._renewal
+        if url != _LOGIN:
+            if generation is not None and not generation.done():
+                await asyncio.shield(generation)
+            if self.token is not None:
+                headers["token"] = self.token
 
         # Send the request, retrying on 5xx server errors before parsing JSON.
         # Each response stays in its own context so .json() is always called
@@ -111,9 +106,6 @@ class PetLibroSession:
                 except Exception as e:
                     raise PetLibroAPIError(f"Error parsing response JSON: {e}")
 
-                if not expect_list:
-                    _LOGGER.debug(f"Response data: {data}")
-
                 if resp.status != 200:
                     raise PetLibroAPIError(f"Request failed with status: {resp.status}")
 
@@ -122,15 +114,14 @@ class PetLibroSession:
         if resp_status is not None and resp_status != 200:
             raise PetLibroAPIError(f"Request failed with status: {resp_status}")
 
-        if data.get("code") == 1009:  # NOT_YET_LOGIN error code
-            _LOGGER.debug(f"NOT_YET_LOGIN error occurred for {joined_url}. Trying re-login.")
-            # Trigger a re-login and get the new token
-            new_token = await self.re_login()
-            kwargs["headers"]["token"] = new_token
-            _LOGGER.debug(f"Retrying request with new token: {new_token}")
-
-            # Retry the request with the new token
+        if url != _LOGIN and data.get("code") == 1009:
+            if generation is self._renewal:
+                self._renewal = self.api.start_renewal()
+            # Cancelling a single poll must not cancel the login for its peers.
+            headers["token"] = await asyncio.shield(self._renewal)
             async with self.websession.request(method, joined_url, **kwargs) as retry_resp:
+                if retry_resp.status != 200:
+                    raise PetLibroAPIError(f"Request failed with status: {retry_resp.status}")
                 data = await retry_resp.json()
 
         if data.get("code") == 1102:  # ILLEGAL_PASSWORD error code
@@ -145,59 +136,6 @@ class PetLibroSession:
             return data["data"]
         return data.get("data") or {}
 
-    async def re_login(self) -> str:
-        """Re-login to get a new token when the old one expires."""
-        try:
-            _LOGGER.debug(f"Attempting re-login with email: {self.email} and region: {self.region}")
-
-            async with self.websession.post(
-                urljoin(self.base_url, "/member/auth/login"),
-                json={
-                    "appId": PetLibroAPI.APPID,
-                    "appSn": PetLibroAPI.APPSN,
-                    "country": self.region,
-                    "email": self.email,
-                    "password": PetLibroAPI.hash_password(self.password),
-                    "phoneBrand": "",
-                    "phoneSystemVersion": "",
-                    "timezone": self.headers["timezone"],
-                    "thirdId": None,
-                    "type": None
-                },
-                headers=self.headers
-            ) as response:
-                _LOGGER.debug(f"Re-login response status: {response.status}")
-
-                if response.status != 200:
-                    raise PetLibroAPIError(f"Failed to login, status: {response.status}")
-
-                response_data = await response.json()
-                _LOGGER.debug(f"Re-login response data: {response_data}")
-
-                if not isinstance(response_data, dict) or "token" not in response_data.get("data", {}):
-                    raise PetLibroAPIError("Token not found during login.")
-
-                # Get the new token from response data
-                new_token = response_data["data"]["token"]
-                self.token = new_token  # Update the session token
-
-                # Save the new token in the config entry
-                if hasattr(self, 'api') and self.api.hass and self.api.config_entry:
-                    _LOGGER.debug(f"Saving new token to config entry: {self.token}")
-                    self.api.hass.config_entries.async_update_entry(
-                        self.api.config_entry,
-                        data={**self.api.config_entry.data, "token": self.token}
-                    )
-
-                return new_token
-
-        except aiohttp.ClientError as e:
-            _LOGGER.error(f"Re-login failed due to a client error: {e}")
-            raise PetLibroAPIError(f"Client error during re-login: {e}")
-
-        except Exception as e:
-            _LOGGER.error(f"Re-login attempt failed due to an unexpected error: {e}")
-            raise PetLibroAPIError(f"Unexpected error during re-login: {e}")
 
 class PetLibroAPI:
     """PetLibro API class"""
@@ -208,24 +146,15 @@ class PetLibroAPI:
         "US": "https://api.us.petlibro.com"
     }
 
-    def __init__(self, session: ClientSession, time_zone: str, region: str, email: str, password: str, token: str | None = None, config_entry=None, hass=None):
+    def __init__(self, session: ClientSession, time_zone: str, region: str, email: str, password: str, *, config_entry=None, hass=None):
         """Initialize."""
-        self.session = PetLibroSession(self.API_URLS[region], session, email, password, region, token, time_zone)
         self.region = region
         self.time_zone = time_zone
         self.email = email  # Store email for login/re-login
         self.password = password  # Store password for login/re-login
-        self.token = token
         self.config_entry = config_entry
         self.hass = hass
-
-        # Inject the API reference into the session for token saving
-        self.session.api = self
-
-        # Load the saved token if available
-        if config_entry and "token" in config_entry.data:
-            self.token = config_entry.data["token"]
-            _LOGGER.debug(f"Loaded saved token: {self.token}")
+        self.session = PetLibroSession(self, session)
 
         self._last_api_call_times = {}  # To store last call time per device
         self._cached_responses = {}  # To store cached responses for short periods
@@ -239,39 +168,44 @@ class PetLibroAPI:
         """Generate the password hash for the API"""
         return md5(password.encode("UTF-8")).hexdigest()
 
-    async def login(self, email: str, password: str) -> str:
-        """Login to the API and retrieve the token"""
-        _LOGGER.debug("Attempting to log in with email: %s", email)
-        
+    def start_renewal(self) -> asyncio.Task[str]:
+        """Tie the shared login to the entry lifetime, not to one sensor poll."""
+        if self.config_entry is not None:
+            return self.config_entry.async_create_background_task(
+                self.hass, self.login(), "PETLIBRO session renewal"
+            )
+        return asyncio.create_task(self.login())
+
+    async def login(self) -> str:
+        """Authenticate once, either for a config flow or a loaded account."""
         try:
-            # Use the request method with "POST" instead of post()
-            data = await self.session.request("POST", "/member/auth/login", json={
+            data = await self.session.post(_LOGIN, json={
                 "appId": self.APPID,
                 "appSn": self.APPSN,
                 "country": self.region,
-                "email": email,
-                "password": self.hash_password(password),
+                "email": self.email,
+                "password": self.hash_password(self.password),
                 "phoneBrand": "",
                 "phoneSystemVersion": "",
-                "timezone": self.time_zone,
+                "timezone": self.session.headers["timezone"],
                 "thirdId": None,
-                "type": None
+                "type": None,
             })
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PetLibroAPIError("Could not reach PETLIBRO during login") from err
 
-            if not isinstance(data, dict) or "token" not in data or not isinstance(data["token"], str):
-                _LOGGER.error("No token found during login. Response data: %s", data)
-                raise PetLibroAPIError("No token found during login.")
+        if not isinstance(data, dict) or not isinstance(token := data.get("token"), str) or not token:
+            raise PetLibroAPIError("Token not found during login.")
 
-            self.session.token = data["token"]
-            _LOGGER.debug("Login successful")
-            return self.session.token
-
-        except PetLibroInvalidAuth as e:
-            _LOGGER.error(f"Login failed: {e}")
-            raise
-        except Exception as e:
-            _LOGGER.error(f"Login failed: {e}")
-            raise PetLibroAPIError(f"Login attempt failed: {e}")
+        entry = self.config_entry
+        if entry is not None:
+            if entry.data.get(CONF_API_TOKEN) != self.session.token:
+                raise PetLibroAPIError("Account changed during session renewal")
+            self.hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_API_TOKEN: token}
+            )
+        self.session.token = token
+        return token
 
     async def get_device_real_info(self, device_id: str) -> dict:
         """Fetch real-time information for a device, with caching to prevent frequent requests."""

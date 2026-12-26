@@ -38,7 +38,10 @@ Login and obtain an authentication token.
 ```
 
 **Error codes:**
-- `1009`: NOT_YET_LOGIN (token expired, triggers auto re-login)
+- `1009`: NOT_YET_LOGIN. Expired requests on the same account share a single
+  sign-in and retry once. Home Assistant saves the replacement API token with
+  the account so a reload can reuse it. Signing in on the phone may still
+  displace this session, and automatic sign-in may log the phone out again.
 
 ## Device Management
 

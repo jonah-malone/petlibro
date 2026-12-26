@@ -195,7 +195,7 @@ class PetlibroConfigFlow(ConfigFlow, domain=DOMAIN):
                 self.password
             )
 
-            self.token = await api.login(self.email, self.password)
+            self.token = await api.login()
             _LOGGER.debug("Login successful")
         except PetLibroCannotConnect:
             return "cannot_connect"
@@ -420,7 +420,7 @@ class PetlibroOptionsFlow(OptionsFlow):
                     new_email,
                     new_password,
                 )
-                new_token = await api.login(new_email, new_password)
+                new_token = await api.login()
             except PetLibroInvalidAuth:
                 errors["base"] = _invalid_auth_error(new_password)
             except PetLibroCannotConnect:

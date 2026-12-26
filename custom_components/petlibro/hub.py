@@ -7,7 +7,7 @@ from typing import Any
 from datetime import datetime, timedelta
 from .const import UPDATE_INTERVAL_SECONDS
 from homeassistant.core import HomeAssistant
-from homeassistant.const import CONF_REGION, CONF_API_TOKEN
+from homeassistant.const import CONF_REGION
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -67,7 +67,8 @@ class PetLibroHub:
             region,
             email,
             password,
-            self.entry.data.get(CONF_API_TOKEN)
+            config_entry=self.entry,
+            hass=hass,
         )
 
         # Setup DataUpdateCoordinator to periodically refresh device data
