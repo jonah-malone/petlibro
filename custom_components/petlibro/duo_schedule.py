@@ -74,6 +74,17 @@ class DuoSchedule:
     def __init__(self, monitor):
         self.monitor = monitor
         self._lock = asyncio.Lock()
+        self.revision = 0
+
+    async def today(self):
+        """Only the current-day endpoint reports execution and skip state."""
+        async with self._lock:
+            data = await self.monitor.api.session.post(
+                _CALENDAR + "today", json={"deviceSn": self.monitor.serial}
+            )
+        if not isinstance(data, dict) or not isinstance(data.get("plans"), list):
+            raise HomeAssistantError("Missing Duo execution status")
+        return [] if data.get("allSkipped") else data["plans"]
 
     async def _read(self, day):
         response = await self.monitor.api.session.post(_CALENDAR + "list", json={
@@ -83,7 +94,7 @@ class DuoSchedule:
             raise HomeAssistantError("PETLIBRO did not return a calendar. Refresh before editing.")
         plans = response["plans"]
         for p in plans:
-            if (p.get("executionDay") != day.isoformat() or not p.get("planId")
+            if (not isinstance(p, dict) or p.get("executionDay") != day.isoformat() or not p.get("planId")
                     or not isinstance(p.get("petIds"), list)
                     or any(type(p.get(k)) is not int for k in ("leftGrainNum", "rightGrainNum", "grainNum"))
                     or p["leftGrainNum"] + p["rightGrainNum"] != p["grainNum"]):
@@ -104,7 +115,10 @@ class DuoSchedule:
             if "scope" in request:
                 if not active or type(limit) is not int or limit < 1:
                     raise ServiceValidationError("The feeder must be online in Feeding Plan mode.")
-                plans = await self._edit(request, plans, day, dt_util.now(zone), limit)
+                try:
+                    plans = await self._edit(request, plans, day, dt_util.now(zone), limit)
+                finally:
+                    self.revision += 1
             return {"date": day.isoformat(), "today": now.date().isoformat(), "timezone": zone.key,
                     "active": active, "limit": limit, "plans": [_view(p) for p in plans]}
 

@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 import json
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import voluptuous as vol
@@ -23,6 +23,8 @@ class TestDuoFeed(IsolatedAsyncioTestCase):
         self.status, self.code = 200, 0
         self.monitor = SimpleNamespace(api=PetLibroAPI(self, 'UTC', 'US', 'user', 'password'),
                                        serial='duo', async_request_refresh=AsyncMock())
+        self.monitor.dispenses = AsyncMock()
+        self.monitor.hass = Mock()
         self.feed = DuoFeed(self.monitor)
         self.enterContext(patch('custom_components.petlibro.duo_feed.asyncio.sleep', new_callable=AsyncMock))
         self.enterContext(patch('custom_components.petlibro.duo_feed.time', return_value=1000))
@@ -62,6 +64,19 @@ class TestDuoFeed(IsolatedAsyncioTestCase):
         self.assertEqual(len(self.writes), 1)
         self.assertEqual(self.writes[0]['grainNum'], 3)
 
+    async def test_fresh_failure_not_retried(self):
+        self.records = [dict(type='GRAIN_OUTPUT_FAILED', eventType='GRAIN_FAILED_DUE_ZERO_GRAIN',
+                             recordTime=1000000, params=None, content='Expected servings not detected.')]
+        self.assertEqual(await self.feed.dispense(2, 1), dict(
+            confirmed=False, left=2, right=1, failure='Expected servings not detected.'))
+        self.assertEqual(len(self.writes), 1)
+        self.monitor.dispenses.record.assert_awaited_once()
+        self.monitor.hass.bus.async_fire.assert_called_once_with('petlibro_duo_manual_feed')
+
+    async def test_stale_and_future_failure_not_attributed(self):
+        self.records = [dict(type='GRAIN_OUTPUT_FAILED', recordTime=t) for t in (999999, 1000001)]
+        self.assertEqual(await self.feed.dispense(1, 0), dict(confirmed=False, left=1, right=0))
+
     async def test_live_capacity_busy_and_offline(self):
         for portions in ((7, 0), (0, 6), (6, 5), (0, 0)):
             with self.assertRaises(ServiceValidationError):
@@ -81,6 +96,8 @@ class TestDuoFeed(IsolatedAsyncioTestCase):
             with self.assertRaises(ServiceValidationError):
                 await feed.dispense(1, 0)
             self.assertEqual(len(self.writes), 1)
+
+        self.monitor.hass.bus.async_fire.assert_not_called()
 
     def test_require_confirmation_and_integer_counts(self):
         data = dict(feeder='sensor.hopper', left=1, right=0)

@@ -9,23 +9,22 @@ from uuid import uuid4
 from aiohttp import ClientError
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
+from .duo_faults import outputs
 
-def _manual_output(records, since, left, right):
-    """Only count a fresh, matching manual delivery, not a scheduled feed or eating visit."""
-    for day in records:
-        for record in day.get("workRecords", []):
-            if (record.get("type") != "GRAIN_OUTPUT_SUCCESS"
-                    or record.get("eventType") != "DOUBLE_BOWL_GRAIN_SUCCESS"
-                    or (record.get("recordTime") or 0) < since):
-                continue
-            try:
-                params = json.loads(record["params"])
-                if (params["mode"] == "{MANUAL_MODE}" and int(params["leftGrain"]) == left
-                        and int(params["rightGrain"]) == right):
-                    return True
-            except (TypeError, KeyError, ValueError):
-                continue
-    return False
+
+def _manual_output(records, left, right):
+    """Failures may have null params; only a matching manual delivery confirms."""
+    for outcome, raw in records:
+        if outcome.status == "failed":
+            return outcome
+        try:
+            params = json.loads(raw)
+            if (params["mode"] == "{MANUAL_MODE}" and int(params["leftGrain"]) == left
+                    and int(params["rightGrain"]) == right):
+                return outcome
+        except (TypeError, KeyError, ValueError):
+            continue
+    return None
 
 
 class DuoFeed:
@@ -78,18 +77,21 @@ class DuoFeed:
             except (ClientError, TimeoutError, HomeAssistantError) as err:
                 raise HomeAssistantError("Delivery uncertain. Check the bowls before another request.") from err
 
-            confirmed = False
+            self.monitor.hass.bus.async_fire("petlibro_duo_manual_feed")
+            result = {"confirmed": False, "left": left, "right": right}
             for delay in (3, 5, 8):
                 await asyncio.sleep(delay)
                 try:
-                    records = await session.post("/device/workRecord/list", expect_list=True, json={
-                        "deviceSn": serial, "type": ["GRAIN_OUTPUT_SUCCESS"], "size": 10,
-                        "startTime": since, "endTime": int(time() * 1000),
-                    })
+                    records = await outputs(self.monitor, since, int(time() * 1000))
                 except (ClientError, TimeoutError, HomeAssistantError):
                     break
-                if _manual_output(records, since, left, right):
-                    confirmed = True
+                if records:
+                    await self.monitor.dispenses.record(records[0][0])
+                if outcome := _manual_output(records, left, right):
+                    if outcome.status == "failed":
+                        result["failure"] = outcome.reason
+                    else:
+                        result["confirmed"] = True
                     break
             await self.monitor.async_request_refresh()
-            return {"confirmed": confirmed, "left": left, "right": right}
+            return result

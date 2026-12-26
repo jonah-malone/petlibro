@@ -20,6 +20,7 @@ import logging
 import os
 import platform
 import socket
+import tempfile
 from collections.abc import Mapping
 from urllib.parse import quote
 
@@ -65,10 +66,10 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
-def petlibro_source(uid: str, host: str | None) -> str:
+def petlibro_source(uid: str, host: str | None, *, audio: bool = True) -> str:
     """Build a petlibro:// source. Without a host, go2rtc discovers the
     camera by UID on the local broadcast domain."""
-    return f"petlibro://{host or ''}?uid={quote(uid)}&quality=hd&audio=1"
+    return f"petlibro://{host or ''}?uid={quote(uid, safe='')}&quality=hd&audio={int(audio)}"
 
 
 class Go2rtcRunner:
@@ -77,7 +78,7 @@ class Go2rtcRunner:
     def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
         self.hass = hass
         self._dir = hass.config.path(".petlibro", "go2rtc")
-        self._config_path = os.path.join(self._dir, f"{entry_id}.json")
+        self._config_path = os.path.join(tempfile.gettempdir(), f"petlibro-{entry_id}.json")
         self._streams: dict[str, str] = {}
         self._api_port = 0
         self._rtsp_port = 0
@@ -114,6 +115,7 @@ class Go2rtcRunner:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._supervisor
             self._supervisor = None
+        await self.hass.async_add_executor_job(self._remove_config)
         await self._async_kill()
 
     @property
@@ -170,6 +172,8 @@ class Go2rtcRunner:
         assert proc.stdout
         async for raw in proc.stdout:
             line = raw.decode(errors="replace").rstrip()
+            if "uid=" in line.lower():
+                continue
             if " ERR " in line or " WRN " in line:
                 _LOGGER.warning("go2rtc: %s", line)
             else:
@@ -202,9 +206,14 @@ class Go2rtcRunner:
             await proc.wait()
 
     def _write_config(self, config: Mapping) -> None:
-        os.makedirs(self._dir, exist_ok=True)
-        with open(self._config_path, "w", encoding="utf-8") as file:
+        with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(self._config_path),
+                                         encoding="utf-8", delete=False) as file:
             json.dump(config, file)
+        os.replace(file.name, self._config_path)
+
+    def _remove_config(self) -> None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self._config_path)
 
     async def _async_get_binary(self) -> str:
         machine = platform.machine()

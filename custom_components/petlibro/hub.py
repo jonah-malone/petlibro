@@ -28,8 +28,9 @@ from .helpers import set_missing_config_options
 
 _LOGGER = getLogger(__name__)
 
-# For deployments that do not want the feeder controls or camera client.
+# Duo monitoring and the experimental video-only LAN client are separate opt-ins.
 MONITOR_DUO_ONLY = False
+DUO_LAN_CAMERA = False
 
 class PetLibroHub:
     """A PetLibro hub wrapper class."""
@@ -43,6 +44,7 @@ class PetLibroHub:
         self.pets: dict[str, Pet] = {}
         self.meal_feeders: set[str] = set()
         self.duo_monitors: list[DuoMonitor] = []
+        self.duo_cameras: dict[str, tuple[str, str]] = {}
         self.meals = None
         self.last_refresh_times = {}  # Track the last refresh time for the member, each pet & each device
         self._last_online_status = {}  # Store online status per device
@@ -112,6 +114,13 @@ class PetLibroHub:
                     for item in device_list
                     if item.get("productName") == "Granary 2 Vision Duo" and item.get("deviceSn")
                 ]
+                if DUO_LAN_CAMERA:
+                    self.duo_cameras = {
+                        item["deviceSn"]: (item["cameraId"], item.get("mac") or "")
+                        for item in device_list
+                        if item.get("productName") == "Granary 2 Vision Duo"
+                        and item.get("deviceSn") and item.get("cameraId")
+                    }
             for device_data in device_list:
                 device_sn = device_data.get("deviceSn", "unknown")
                 device_name = device_data.get("productName", "unknown")

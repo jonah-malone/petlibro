@@ -13,10 +13,12 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 from .const import DOMAIN, UPDATE_INTERVAL_SECONDS
 from .duo_schedule import DuoSchedule
 from .duo_feed import DuoFeed
+from .duo_faults import DuoDispenses
 
 _LOGGER = logging.getLogger(__name__)
 _SENSORS = (
     SensorEntityDescription(key="hopper", name="Hopper", icon="mdi:grain"),
+    SensorEntityDescription(key="last_dispense", name="Last dispense", icon="mdi:bowl-mix"),
     *(SensorEntityDescription(
         key=f"{side}RemainingGrain", name=f"{side.title()} bowl", icon="mdi:bowl",
         native_unit_of_measurement=UnitOfMass.GRAMS, state_class=SensorStateClass.MEASUREMENT,
@@ -41,6 +43,8 @@ def _readings(info: dict) -> dict:
     if low:
         level = "low" if len(low) == 2 else f"{low[0]} low"
     readings = {"hopper": level.lower() if isinstance(level, str) and level else None}
+    if "enableCamera" in info:
+        readings["camera_enabled"] = info.get("enableCamera") is True and info.get("cameraSwitch") is True
     scales_ok = info.get("bowlMode") == "DOUBLE_BOWL" and info.get("weightState") == "NORMAL"
     for key in ("remainingCleaningDays", "remainingDesiccantDays", "leftRemainingGrain", "rightRemainingGrain"):
         value = info.get(key)
@@ -53,7 +57,7 @@ def _readings(info: dict) -> dict:
 
 
 class DuoMonitor(DataUpdateCoordinator):
-    """One telemetry request per feeder per poll, independent of meal history."""
+    """Track hardware telemetry and dispense outcomes, independent of eating visits."""
 
     def __init__(self, hub, serial: str, name: str):
         super().__init__(hub.hass, _LOGGER, name=name, config_entry=hub.entry,
@@ -61,6 +65,7 @@ class DuoMonitor(DataUpdateCoordinator):
         self.api = hub.api
         self.serial = serial
         self.schedule = DuoSchedule(self)
+        self.dispenses = DuoDispenses(self)
         self.feed = DuoFeed(self)
         self.device = DeviceInfo(identifiers={(DOMAIN, serial)}, name=name,
                                  manufacturer="PETLIBRO", model="Granary 2 Vision Duo")
@@ -72,7 +77,9 @@ class DuoMonitor(DataUpdateCoordinator):
             raise UpdateFailed(str(err)) from err
         if not isinstance(info, dict) or type(info.get("online")) is not bool:
             raise UpdateFailed("Missing feeder status")
-        return _readings(info)
+        await self.dispenses.poll(info)
+        return {**_readings(info), "last_dispense": self.dispenses.latest,
+                "next_meal": self.dispenses.next_meal}
 
     def sensors(self):
         return [_DuoSensor(self, description) for description in _SENSORS]
@@ -94,7 +101,18 @@ class _DuoEntity(CoordinatorEntity[DuoMonitor]):
 class _DuoSensor(_DuoEntity, SensorEntity):
     @property
     def native_value(self):
-        return (self.coordinator.data or {}).get(self.entity_description.key)
+        value = (self.coordinator.data or {}).get(self.entity_description.key)
+        if self.entity_description.key == "last_dispense" and value:
+            return value.status
+        return value
+
+    @property
+    def extra_state_attributes(self):
+        if self.entity_description.key != "last_dispense":
+            return None
+        data = self.coordinator.data or {}
+        outcome = data.get("last_dispense")
+        return {**(outcome.attributes if outcome else {}), "next_meal": data.get("next_meal")}
 
 
 class _DuoReset(_DuoEntity, ButtonEntity):

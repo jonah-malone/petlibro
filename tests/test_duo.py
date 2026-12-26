@@ -21,10 +21,12 @@ class TestDuo(IsolatedAsyncioTestCase):
                          remainingCleaningDays=0, remainingDesiccantDays=2)
         self.commands = []
 
-        async def request(method, path, *, json):
+        async def request(method, path, *, json, expect_list=False):
             self.assertEqual(json['deviceSn'], 'duo')
             if path == '/data/data/realInfo':
                 return self.info
+            if path == '/device/workRecord/list':
+                return []
             self.commands.append(path)
             if path == '/device/device/machineCleaningReset':
                 self.info['remainingCleaningDays'] = 30

@@ -457,7 +457,9 @@ class PetlibroOptionsFlow(OptionsFlow):
     
     @property
     def _has_camera_feeder(self) -> bool:
-        return any(isinstance(device, GranarySmartCameraFeeder) for device in self.hub.devices.values())
+        return bool(self.hub.duo_cameras) or any(
+            isinstance(device, GranarySmartCameraFeeder) for device in self.hub.devices.values()
+        )
 
     def _integration_settings(self) -> list[IntegrationSetting]:
         """Integration settings that apply to this account's devices."""

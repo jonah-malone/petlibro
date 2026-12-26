@@ -25,8 +25,8 @@ not zeroes. Today's partial total is the sensor state.
 
 For a monitor-only Vision Duo, set `MONITOR_DUO_ONLY = True` in `hub.py`
 before starting Home Assistant. This replaces the full feeder controls
-and camera with bowl weights, hopper status, cleaning and desiccant
-countdowns, maintenance buttons and the scoped actions below. Only press a reset after
+with bowl weights, hopper status, cleaning and desiccant countdowns,
+maintenance buttons and the scoped actions below. Only press a reset after
 completing that job. Neither reset dispenses food or changes the schedule.
 
 Use **Get Duo schedule** with the monitor's hopper sensor to read a local
@@ -44,6 +44,18 @@ a bowl to skip) and explicitly confirm. A matching manual output record
 returns `confirmed: true`; otherwise check the bowls before requesting more.
 The action never automatically resends a dispense and blocks repeats for
 one minute while the integration is running.
+
+**Last dispense** reports the most recent delivery or fault, including local
+button and scheduled attempts. It keeps a fault across restarts until later
+delivery. In plan mode it checks for scheduled meals still pending after
+ten minutes, ignoring skipped meals and not inferring misses for overrides.
+The `next_meal` attribute gives today's next pending meal in feeder time.
+An accepted manual command fires `petlibro_duo_manual_feed` before confirmation.
+
+To opt in to the monitor's experimental video-only LAN camera, also set
+`DUO_LAN_CAMERA = True` in `hub.py`. Leave the feeder camera enabled.
+Set the camera IP in integration settings if automatic discovery fails.
+See [local streaming requirements](docs/camera-stream.md).
 
 **Configure → Integration settings** controls the polling interval (default 5
 minutes), number of prior days to import (30; 0 disables backfill), local
