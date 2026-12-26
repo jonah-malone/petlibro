@@ -64,7 +64,7 @@ class PetLibroSession:
         """GET method for the PetLibro API."""
         return await self.request("GET", path, params=params, **kwargs)
 
-    async def request(self, method: str, url: str, **kwargs: Any) -> JSON:
+    async def request(self, method: str, url: str, *, expect_list: bool = False, **kwargs: Any) -> JSON:
         """Make a request."""
         joined_url = urljoin(self.base_url, url)
         _LOGGER.debug(f"Making {method} request to {joined_url}")
@@ -111,7 +111,8 @@ class PetLibroSession:
                 except Exception as e:
                     raise PetLibroAPIError(f"Error parsing response JSON: {e}")
 
-                _LOGGER.debug(f"Response data: {data}")
+                if not expect_list:
+                    _LOGGER.debug(f"Response data: {data}")
 
                 if resp.status != 200:
                     raise PetLibroAPIError(f"Request failed with status: {resp.status}")
@@ -130,9 +131,7 @@ class PetLibroSession:
 
             # Retry the request with the new token
             async with self.websession.request(method, joined_url, **kwargs) as retry_resp:
-                retry_data = await retry_resp.json()
-                _LOGGER.debug(f"Retry response: {retry_data}")
-                return retry_data.get("data")
+                data = await retry_resp.json()
 
         if data.get("code") == 1102:  # ILLEGAL_PASSWORD error code
             raise PetLibroInvalidAuth(f"Code: {data.get('code')}, Message: {data.get('msg')}")
@@ -140,6 +139,10 @@ class PetLibroSession:
         if data.get("code") != 0:
             raise PetLibroAPIError(f"Code: {data.get('code')}, Message: {data.get('msg')}")
 
+        if expect_list:
+            if not isinstance(data.get("data"), list):
+                raise PetLibroAPIError("Expected a list of records")
+            return data["data"]
         return data.get("data") or {}
 
     async def re_login(self) -> str:

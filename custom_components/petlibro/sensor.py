@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.config_entries import ConfigEntry  # Added ConfigEntry import
 from .hub import PetLibroHub  # Adjust the import path as necessary
 from .member import MemberEntity
+from .meal_sensors import async_setup_meal_sensors
 
 from .devices import Device
 from .devices.feeders.feeder import Feeder
@@ -1798,6 +1799,9 @@ async def async_setup_entry(
     if pets:
         for pet in pets.values():
             entities.extend(pet.entities(PL_PetSensorEntity, hub))
+
+    if hub.meal_feeders:
+        await async_setup_meal_sensors(hub, async_add_entities)
 
     if entities:
         async_add_entities(entities)

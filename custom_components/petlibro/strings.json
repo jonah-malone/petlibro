@@ -27,6 +27,27 @@
       "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]"
     }
   },
+  "options": {
+    "error": {
+      "whole_number": "Enter a whole number."
+    },
+    "step": {
+      "integration_settings": {
+        "data": {
+          "meal_retention_days": "Meal history retention (days)",
+          "meal_poll_minutes": "Meal update interval (minutes)",
+          "meal_backfill_days": "Past days to import",
+          "meal_keep_unidentified": "Keep meals without an identified pet"
+        },
+        "data_description": {
+          "meal_retention_days": "Includes today. Older meals are deleted from local history. Set to 0 to keep all meals.",
+          "meal_poll_minutes": "How often to check PETLIBRO for new meals, from 1 to 1440 minutes.",
+          "meal_backfill_days": "Import available meals from previous days. Set to 0 to skip past days.",
+          "meal_keep_unidentified": "Turning this off also removes unidentified meals from local history."
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "feeding_mode": {

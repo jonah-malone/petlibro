@@ -20,6 +20,7 @@ from homeassistant.util.dt import utcnow
 from .api import PetLibroAPI  # Use a relative import if inside the same package
 from .const import CONF_EMAIL, CONF_PASSWORD, IntegrationSetting
 from .devices import Device, product_name_map
+from .devices.feeders.granary_2_vision_feeder import Granary2VisionFeeder
 from .member import Member
 from .pets import Pet
 from .helpers import set_missing_config_options
@@ -36,6 +37,8 @@ class PetLibroHub:
         self._data = self.entry.data
         self.devices: dict[str, Device] = {}
         self.pets: dict[str, Pet] = {}
+        self.meal_feeders: set[str] = set()
+        self.meals = None
         self.last_refresh_times = {}  # Track the last refresh time for the member, each pet & each device
         self._last_online_status = {}  # Store online status per device
 
@@ -91,6 +94,12 @@ class PetLibroHub:
                 _LOGGER.warning("No devices found in the API response.")
                 return  # Early return if no devices found
 
+            # Cloud history remains available even when the feeder itself is offline.
+            self.meal_feeders = {
+                item["deviceSn"] for item in device_list
+                if item.get("deviceSn")
+                and product_name_map.get(item.get("productName")) is Granary2VisionFeeder
+            }
             for device_data in device_list:
                 device_sn = device_data.get("deviceSn", "unknown")
                 device_name = device_data.get("productName", "unknown")

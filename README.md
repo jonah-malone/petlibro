@@ -4,6 +4,36 @@
 # PETLIBRO integration for Home Assistant
 [![version][versionbadge]][versionlink] [![release][releasebadge]][releaselink] [![community][communitybadge]][communitylink] [![hainstall][hainstallbadge]][hainstall] [![starsbadge][starsbadge]][stars] [![hacs_badge][hacsbadge]][hacs]
 
+## Granary 2 Vision meal history
+
+This fork adds read-only meal tracking for Granary 2 Vision and Vision Duo.
+Install `custom_components/petlibro` from the `meal-history` branch and restart
+Home Assistant. Existing PETLIBRO entries keep their credentials and devices.
+The upstream installation links below install the original integration.
+
+Each PETLIBRO pet gets food consumed, meal count and eating time today, last
+meal time and amount, and 7- and 30-day daily intake averages. Averages use
+completed local days, not today's partial intake. Unidentified meals are
+counted separately. Intake is the feeder's reported grams per pet, not food
+dispensed. The feeder can merge visits; a shared meal can include two cats.
+No camera stream is needed. An offline feeder cannot upload new meals.
+
+**Configure → Integration settings** controls the polling interval (default 5
+minutes), number of prior days to import (30; 0 disables backfill), local
+retention (365 calendar days including today; 0 keeps all) and whether to keep
+unidentified meals (on). Reducing retention or disabling unidentified records
+prunes the corresponding local history. Settings changes reload the entry.
+Backfill works newest first, subject to what PETLIBRO still returns. Empty
+cloud days cannot distinguish no activity from expired vendor history.
+
+Use **Developer Tools → Actions → PETLIBRO: Get meal history** with an account
+and local date to read the archive, including during an outage. `complete`
+means a full-day query finished, not that every visit was identified or synced.
+The archive uses private monthly Home Assistant storage under `.storage`, not
+Recorder state attributes. Back up Home Assistant configuration as well as
+the Recorder database. Recorder retains sensor statistics independently;
+backfill does not rewrite old entity states.
+
 ## Supporting the development
 [![sponsor][sponsorbadge]][sponsorlink] [![discord][discordsponsorbadge]][discordsponsorlink] [![discord][discordbadge]][discordlink] [![patreon][patreonbadge]][patreonlink] [![kofibadge][kofibadge]][kofi] [![BuyMeCoffee][buymecoffeebadge]][buymecoffee] [![PayPal][paypalbadge]][paypal]
 

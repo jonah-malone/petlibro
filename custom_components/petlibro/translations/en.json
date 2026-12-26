@@ -44,6 +44,7 @@
             "credentials_updated": "Login credentials updated successfully"
         },
         "error": {
+            "whole_number": "Enter a whole number.",
             "cannot_connect": "Failed to connect",
             "invalid_auth": "Invalid authentication",
             "unknown": "Unexpected error",
@@ -63,6 +64,10 @@
                     "manual_feed_portions": "Set Manual Feed amount by Portions",
                     "pet_feed_quantity_no_rfid": "Include non-RFID Pet Consumption",
                     "enable_shared_pets": "Show Pets from Shared Devices",
+                    "meal_retention_days": "Meal history retention (days)",
+                    "meal_poll_minutes": "Meal update interval (minutes)",
+                    "meal_backfill_days": "Past days to import",
+                    "meal_keep_unidentified": "Keep meals without an identified pet",
                     "camera_stream": "Stream Camera Feeders",
                     "camera_host": "Camera Feeder IP Address",
                     "camera_stream_url": "Custom Camera Stream URL"
@@ -71,6 +76,10 @@
                     "manual_feed_portions": "Default: Set by your chosen unit for pet feed ({uom}).",
                     "pet_feed_quantity_no_rfid": "Pet consumption will include non-RFID devices when only one pet is assigned to them.",
                     "enable_shared_pets": "Access pets from other accounts that are linked to device(s) they share with you.",
+                    "meal_retention_days": "Includes today. Older meals are deleted from local history. Set to 0 to keep all meals.",
+                    "meal_poll_minutes": "How often to check PETLIBRO for new meals, from 1 to 1440 minutes.",
+                    "meal_backfill_days": "Import available meals from previous days. Set to 0 to skip past days.",
+                    "meal_keep_unidentified": "Turning this off also removes unidentified meals from local history.",
                     "camera_stream": "Show live video from Granary Smart Camera Feeders over your local network. Downloads a small go2rtc helper on first use.",
                     "camera_host": "Optional. Only needed if the feeder is on a different network or VLAN and no device tracker reports its IP address.",
                     "camera_stream_url": "Optional. Use a stream from your own go2rtc or bridge instead of the built-in one."

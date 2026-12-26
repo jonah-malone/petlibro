@@ -4,7 +4,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.core import HomeAssistant, ServiceCall
+import voluptuous as vol
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.helpers import config_validation as cv
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
@@ -70,6 +72,19 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     """Register PETLIBRO feeding plan services."""
     if hass.services.has_service(DOMAIN, SERVICE_ADD_FEEDING_PLAN):
         return  # Already registered
+
+    async def handle_meal_history(call: ServiceCall) -> dict:
+        """Read one local calendar day; never trigger a feeder or cloud request."""
+        hub = hass.data[DOMAIN].get(call.data["config_entry_id"])
+        if hub is None or hub.meals is None:
+            raise ServiceValidationError("Select an account with a Granary 2 Vision feeder.")
+        return await hub.meals.history(call.data["date"])
+
+    hass.services.async_register(
+        DOMAIN, "get_meal_history", handle_meal_history,
+        schema=vol.Schema({vol.Required("config_entry_id"): cv.string, vol.Required("date"): cv.date}),
+        supports_response=SupportsResponse.ONLY,
+    )
 
     # ------------------------------------------------------------------
     # edit_feeding_plan
@@ -224,6 +239,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Remove PETLIBRO feeding plan services when the integration is unloaded."""
     for service in (
+        "get_meal_history",
         SERVICE_EDIT_FEEDING_PLAN,
         SERVICE_ADD_FEEDING_PLAN,
         SERVICE_TOGGLE_FEEDING_PLAN,

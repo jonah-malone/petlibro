@@ -6,10 +6,10 @@
     "@jjjonesjr33"
   ],
   "config_flow": true,
-  "documentation": "https://github.com/jjjonesjr33/petlibro",
+  "documentation": "https://github.com/jonah-malone/petlibro/tree/meal-history",
   "integration_type": "hub",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/jjjonesjr33/petlibro/issues",
+  "issue_tracker": "https://github.com/jonah-malone/petlibro/issues",
   "loggers": ["petlibro"],
-  "version": "1.4"
+  "version": "1.4.1"
 }

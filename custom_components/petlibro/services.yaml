@@ -1,3 +1,19 @@
+get_meal_history:
+  name: Get meal history
+  description: Read the locally archived meals for a date in Home Assistant's time zone.
+  fields:
+    config_entry_id:
+      name: Account
+      required: true
+      selector:
+        config_entry:
+          integration: petlibro
+    date:
+      name: Date
+      required: true
+      selector:
+        date:
+
 edit_feeding_plan:
   name: Edit Feeding Plan
   description: >

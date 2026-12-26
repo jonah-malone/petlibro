@@ -195,8 +195,12 @@ class IntegrationSetting(StrEnum):
     MANUAL_FEED_PORTIONS = "manual_feed_portions", False
     ENABLE_SHARED_PETS = "enable_shared_pets", True
     CAMERA_STREAM = "camera_stream", True
+    MEAL_RETENTION_DAYS = "meal_retention_days", 365
+    MEAL_POLL_MINUTES = "meal_poll_minutes", 5
+    MEAL_BACKFILL_DAYS = "meal_backfill_days", 30
+    MEAL_KEEP_UNIDENTIFIED = "meal_keep_unidentified", True
 
-    def __new__(cls, value: str, default: bool):
+    def __new__(cls, value: str, default: bool | int):
         obj = str.__new__(cls, value)
         obj._value_ = value
         obj._default = default

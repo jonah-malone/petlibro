@@ -40,6 +40,12 @@ from .member import Member
 
 _LOGGER = logging.getLogger(__name__)
 
+_NUMBER_LIMITS = {
+    IntegrationSetting.MEAL_RETENTION_DAYS: (0, 3650),
+    IntegrationSetting.MEAL_POLL_MINUTES: (1, 1440),
+    IntegrationSetting.MEAL_BACKFILL_DAYS: (0, 3650),
+}
+
 STEP_USER_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_REGION): vol.In(["US"]),
@@ -250,6 +256,15 @@ class PetlibroOptionsFlow(OptionsFlow):
         user_input = user_input or {}
         
         if user_input:
+            # HA number selectors return floats and do not enforce the step.
+            errors = {
+                key.value: "whole_number"
+                for key in _NUMBER_LIMITS
+                if key in user_input and not float(user_input[key]).is_integer()
+            }
+            if errors:
+                return self._show_integration_settings_form(user_input, errors)
+
             # --- Extract updates (settings never saved before compare against their default)
             settings = self._integration_settings()
             updates = self.collect_updates(
@@ -258,6 +273,7 @@ class PetlibroOptionsFlow(OptionsFlow):
                 local_data=MappingProxyType(
                     {setting.value: self.entry.options.get(setting, setting.default) for setting in settings}
                 ),
+                special=dict.fromkeys(_NUMBER_LIMITS, int),
             )
             camera_keys = (CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL) if self._has_camera_feeder else ()
             for key in camera_keys:
@@ -286,6 +302,9 @@ class PetlibroOptionsFlow(OptionsFlow):
                     _LOGGER.debug("No Manual Feed entities found — nothing to reload.")
 
             if IntegrationSetting.CAMERA_STREAM in updates or any(key in updates for key in camera_keys):
+                manual_reload = True
+
+            if any(key in updates for key in (*_NUMBER_LIMITS, IntegrationSetting.MEAL_KEEP_UNIDENTIFIED)):
                 manual_reload = True
 
             if IntegrationSetting.ENABLE_SHARED_PETS in updates:
@@ -448,24 +467,32 @@ class PetlibroOptionsFlow(OptionsFlow):
             if setting != IntegrationSetting.CAMERA_STREAM or self._has_camera_feeder
         ]
 
-    def _show_integration_settings_form(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+    def _show_integration_settings_form(
+        self, user_input: dict[str, Any], errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
         """Build and show the integration settings form."""
 
-        schema: dict[Any, Any] = {
-            vol.Required(
-                setting.value,
-                default=self.entry.options.get(setting, setting.default),
-            ): selector({"boolean": {}})
-            for setting in self._integration_settings()
-        }
+        schema: dict[Any, Any] = {}
+        for setting in self._integration_settings():
+            default = user_input.get(setting, self.entry.options.get(setting, setting.default))
+            field = vol.Required(setting.value, default=default)
+            if setting in _NUMBER_LIMITS:
+                minimum, maximum = _NUMBER_LIMITS[setting]
+                schema[field] = selector(
+                    {"number": {"min": minimum, "max": maximum, "step": 1, "mode": "box"}}
+                )
+            else:
+                schema[field] = selector({"boolean": {}})
         if self._has_camera_feeder:
+            values = user_input or self.entry.options
             for key in (CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL):
                 schema[
-                    vol.Optional(key, description={"suggested_value": self.entry.options.get(key, "")})
+                    vol.Optional(key, description={"suggested_value": values.get(key, "")})
                 ] = selector({"text": {}})
 
         return self.async_show_form(
             data_schema=vol.Schema(schema),
+            errors=errors,
             description_placeholders={
                 "uom": getattr(self.member, API.FEED_UNIT, DEFAULT_FEED).symbol
             },
