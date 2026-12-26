@@ -11,6 +11,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 
 from .const import DOMAIN
+from . import duo_schedule
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -72,6 +73,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
     """Register PETLIBRO feeding plan services."""
     if hass.services.has_service(DOMAIN, SERVICE_ADD_FEEDING_PLAN):
         return  # Already registered
+
+    duo_schedule.register_schedule_services(hass)
 
     async def handle_meal_history(call: ServiceCall) -> dict:
         """Read one local calendar day; never trigger a feeder or cloud request."""
@@ -239,6 +242,8 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 async def async_unload_services(hass: HomeAssistant) -> None:
     """Remove PETLIBRO feeding plan services when the integration is unloaded."""
     for service in (
+        duo_schedule.GET,
+        duo_schedule.EDIT,
         "get_meal_history",
         SERVICE_EDIT_FEEDING_PLAN,
         SERVICE_ADD_FEEDING_PLAN,

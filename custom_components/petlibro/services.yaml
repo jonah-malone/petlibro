@@ -14,6 +14,70 @@ get_meal_history:
       selector:
         date:
 
+get_duo_schedule:
+  name: Get Duo schedule
+  description: Read one day of the feeder's own calendar, defaulting to today in its time zone.
+  fields:
+    feeder: &duo_feeder
+      name: Duo hopper sensor
+      required: true
+      selector:
+        entity:
+          filter:
+            - integration: petlibro
+              domain: sensor
+    date:
+      name: Date
+      selector:
+        date:
+
+edit_duo_schedule:
+  name: Edit Duo schedule
+  description: Change an existing upcoming meal and return the verified day. Never dispenses food.
+  fields:
+    feeder: *duo_feeder
+    date:
+      name: Effective date
+      required: true
+      selector:
+        date:
+    revision:
+      name: Meal revision from Get Duo schedule
+      required: true
+      selector:
+        text:
+    scope:
+      name: Change
+      required: true
+      selector:
+        select:
+          options:
+            - {label: This date only, value: once}
+            - {label: This date and following meals, value: following}
+            - {label: Skip this date, value: skip}
+            - {label: Restore this date, value: resume}
+    label:
+      name: Meal name
+      selector:
+        text:
+    time:
+      name: "Local time (HH:MM)"
+      selector:
+        text:
+    left:
+      name: Left portions
+      selector:
+        number: {min: 0, step: 1, mode: box}
+    right:
+      name: Right portions
+      selector:
+        number: {min: 0, step: 1, mode: box}
+    days:
+      name: Repeat weekdays
+      description: List of numbers from Monday (1) to Sunday (7). Only for recurring changes.
+      selector:
+        object:
+
 edit_feeding_plan:
   name: Edit Feeding Plan
   description: >

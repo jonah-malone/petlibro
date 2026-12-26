@@ -65,7 +65,8 @@ class PetLibroSession:
         """GET method for the PetLibro API."""
         return await self.request("GET", path, params=params, **kwargs)
 
-    async def request(self, method: str, url: str, *, expect_list: bool = False, **kwargs: Any) -> JSON:
+    async def request(self, method: str, url: str, *, expect_list: bool = False,
+                      retry_server_errors: bool = True, **kwargs: Any) -> JSON:
         """Make a request."""
         joined_url = urljoin(self.base_url, url)
         _LOGGER.debug(f"Making {method} request to {joined_url}")
@@ -84,7 +85,7 @@ class PetLibroSession:
         # Send the request, retrying on 5xx server errors before parsing JSON.
         # Each response stays in its own context so .json() is always called
         # while the response is still alive and every response is released.
-        max_retries = 3  # initial request + 2 retries
+        max_retries = 3 if retry_server_errors else 1
         retry_delay = 2
         resp_status = None
         data = None

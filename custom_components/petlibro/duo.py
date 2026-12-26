@@ -11,6 +11,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator, UpdateFailed
 
 from .const import DOMAIN, UPDATE_INTERVAL_SECONDS
+from .duo_schedule import DuoSchedule
 
 _LOGGER = logging.getLogger(__name__)
 _SENSORS = (
@@ -58,6 +59,7 @@ class DuoMonitor(DataUpdateCoordinator):
                          update_interval=timedelta(seconds=UPDATE_INTERVAL_SECONDS), always_update=False)
         self.api = hub.api
         self.serial = serial
+        self.schedule = DuoSchedule(self)
         self.device = DeviceInfo(identifiers={(DOMAIN, serial)}, name=name,
                                  manufacturer="PETLIBRO", model="Granary 2 Vision Duo")
 

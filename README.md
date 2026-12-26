@@ -29,6 +29,15 @@ and camera with bowl weights, hopper status, cleaning and desiccant
 countdowns and two maintenance reset buttons. Only press a reset after
 completing that job. Neither reset dispenses food or changes the schedule.
 
+Use **Get Duo schedule** with the monitor's hopper sensor to read a local
+date. **Edit Duo schedule** takes that date and the returned meal `revision`.
+Choose `once` for a date override or `following` for that date and later
+occurrences of the series. Pick a regular occurrence for series edits;
+PETLIBRO may keep overrides even after restoring their original values.
+`skip` and `resume` affect just the selected day. Use whole portions per
+bowl, not grams. Changes are saved to PETLIBRO, not scheduled by Home
+Assistant. If verification fails, reload before making another change.
+
 **Configure → Integration settings** controls the polling interval (default 5
 minutes), number of prior days to import (30; 0 disables backfill), local
 retention (365 calendar days including today; 0 keeps all) and whether to keep
